@@ -1,0 +1,369 @@
+#!/usr/bin/python3
+"""LeoMaps — LeoOS 1 Flowers Gate 3D Globe Maps, OSIRIS Live Telemetry, Geo-Sleuth & Mundos 3D."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import sys
+import threading
+
+# Prevent WebKitGTK 2.46+ X11/Intel Mesa DMA-BUF blank canvas bug BEFORE loading WebKit2
+os.environ.setdefault("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+
+for _lp in ("/opt/leoos/share/leoos", str(Path.home() / ".local/share/leoos")):
+    if Path(_lp).is_dir() and _lp not in sys.path:
+        sys.path.insert(0, _lp)
+
+import gi
+gi.require_version("Gdk", "3.0")
+gi.require_version("Gtk", "3.0")
+try:
+    gi.require_version("WebKit2", "4.1")
+except ValueError:
+    gi.require_version("WebKit2", "4.0")
+from gi.repository import Gio, GLib, Gtk, WebKit2
+
+from ui_v6.maps import handle_maps_service_request, launch_world_window, render_earth_html, stop_voice
+from ui_v6.single_instance import ensure_single_instance
+
+CFG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "leoos"
+
+
+def _read_dark_mode() -> bool:
+    try:
+        d = json.loads((CFG_DIR / "appearance.json").read_text(encoding="utf-8"))
+        return d.get("mode", "dark") != "light"
+    except Exception:
+        return True
+
+
+def _build_web_context() -> WebKit2.WebContext:
+    cache_root = Path.home() / ".cache/leoos/maps-webkit"
+    cache_root.mkdir(parents=True, exist_ok=True)
+    try:
+        wdm = WebKit2.WebsiteDataManager(
+            base_cache_directory=str(cache_root / "cache"),
+            base_data_directory=str(cache_root / "data"),
+        )
+        wctx = WebKit2.WebContext.new_with_website_data_manager(wdm)
+        wctx.set_cache_model(WebKit2.CacheModel.WEB_BROWSER)
+        return wctx
+    except Exception:
+        wctx = WebKit2.WebContext.get_default()
+        try:
+            wctx.set_cache_model(WebKit2.CacheModel.WEB_BROWSER)
+        except Exception:
+            pass
+        return wctx
+
+
+class LeoMapsWindow(Gtk.ApplicationWindow):
+    def __init__(self, app: Gtk.Application, initial_link: dict | None = None):
+        super().__init__(application=app, title="LeoraMaps")
+        self.set_default_size(1260, 780)
+        self.set_icon_name("leo-maps")
+        self._last_dark = _read_dark_mode()
+        self._wctx = _build_web_context()
+        self._pending_link = initial_link
+        self._page_ready = False
+        self._last_link_ts = 0.0
+
+        self.ucm = WebKit2.UserContentManager()
+        self.ucm.register_script_message_handler("geosleuth")
+        self.ucm.connect("script-message-received::geosleuth", self._on_geosleuth_msg)
+        self.ucm.register_script_message_handler("osiris")
+        self.ucm.connect("script-message-received::osiris", self._on_osiris_msg)
+        self.ucm.register_script_message_handler("worlds")
+        self.ucm.connect("script-message-received::worlds", self._on_worlds_msg)
+        self.ucm.register_script_message_handler("services")
+        self.ucm.connect("script-message-received::services", self._on_services_msg)
+        self.connect("destroy", lambda *_: stop_voice())
+
+        try:
+            self.web = WebKit2.WebView(web_context=self._wctx, user_content_manager=self.ucm)
+        except Exception:
+            self.web = WebKit2.WebView.new_with_user_content_manager(self.ucm)
+
+        settings = self.web.get_settings()
+        settings.set_enable_javascript(True)
+        settings.set_enable_webgl(True)
+        settings.set_enable_smooth_scrolling(True)
+        # Keep WebAudio disabled so WebKitGTK never requests RT-priority rtkit threads
+        for fn, val in (
+            ("set_enable_webaudio", False),
+            ("set_enable_media_stream", False),
+            ("set_enable_accelerated_2d_canvas", True),
+            ("set_hardware_acceleration_policy", WebKit2.HardwareAccelerationPolicy.ALWAYS),
+        ):
+            try:
+                getattr(settings, fn)(val)
+            except Exception:
+                pass
+
+        self.web.connect("load-changed", self._on_load_changed)
+        self.web.load_html(render_earth_html(self._last_dark), "https://leoos.local/")
+        self.add(self.web)
+        self.show_all()
+
+        self._setup_theme_monitor()
+
+    def _on_load_changed(self, _web, ev) -> None:
+        if ev == WebKit2.LoadEvent.FINISHED:
+            self._page_ready = True
+            if self._pending_link:
+                req = self._pending_link
+                self._pending_link = None
+                GLib.timeout_add(450, self._dispatch_deeplink, req)
+            else:
+                GLib.timeout_add(450, self._poll_deeplink_once)
+
+    def _poll_deeplink_once(self) -> bool:
+        self._check_deeplink_file()
+        return False
+
+    def _poll_deeplink_timer(self) -> bool:
+        self._check_deeplink_file()
+        return True
+
+    def _dispatch_deeplink(self, req: dict) -> bool:
+        try:
+            self.web.run_javascript(
+                f"window.leoraMapsDeepLink && window.leoraMapsDeepLink({json.dumps(req, ensure_ascii=False)})",
+                None, None, None,
+            )
+        except Exception:
+            pass
+        return False
+
+    def _check_deeplink_file(self) -> None:
+        dl = CFG_DIR / "maps_deeplink.json"
+        if not dl.is_file():
+            return
+        try:
+            raw = dl.read_text(encoding="utf-8")
+            dl.unlink(missing_ok=True)
+            req = json.loads(raw)
+            if isinstance(req, dict) and req.get("action"):
+                self.present()
+                if self._page_ready:
+                    GLib.idle_add(self._dispatch_deeplink, req)
+                else:
+                    self._pending_link = req
+        except Exception:
+            pass
+
+    def _push_world_js(self, payload: dict) -> bool:
+        try:
+            self.web.run_javascript(f"onWorldLaunched({json.dumps(payload, ensure_ascii=False)})", None, None, None)
+        except Exception:
+            pass
+        return False
+
+    def open_world(self, world_id: str) -> None:
+        res = launch_world_window(world_id)
+        GLib.idle_add(self._push_world_js, res)
+
+    def _on_worlds_msg(self, _ucm, js_result) -> None:
+        try:
+            req = json.loads(js_result.get_js_value().to_string())
+        except Exception:
+            return
+        if req.get("action") == "open":
+            self.open_world(str(req.get("id") or "grandline"))
+
+    def _push_services_js(self, payload: dict) -> bool:
+        try:
+            self.web.run_javascript(
+                f"window.onMapsServiceReply && window.onMapsServiceReply({json.dumps(payload, ensure_ascii=False)})",
+                None,
+                None,
+                None,
+            )
+        except Exception:
+            pass
+        return False
+
+    def _on_services_msg(self, _ucm, js_result) -> None:
+        try:
+            req = json.loads(js_result.get_js_value().to_string())
+        except Exception:
+            return
+        req_id = req.get("req_id")
+
+        def _worker():
+            try:
+                res = handle_maps_service_request(req)
+            except Exception as exc:
+                res = {"ok": False, "action": req.get("action"), "error": str(exc)}
+            if req_id is not None:
+                res["req_id"] = req_id
+            GLib.idle_add(self._push_services_js, res)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _setup_theme_monitor(self) -> None:
+        try:
+            gdir = Gio.File.new_for_path(str(CFG_DIR))
+            self._theme_mon = gdir.monitor_directory(Gio.FileMonitorFlags.NONE, None)
+            self._theme_mon.connect("changed", lambda *_: GLib.idle_add(self._sync_theme))
+        except Exception:
+            self._theme_mon = None
+            GLib.timeout_add(1800, self._sync_theme)
+        # Lightweight fallback poll guarantees live deep-links from Aitana are NEVER missed
+        GLib.timeout_add(650, self._poll_deeplink_timer)
+
+    def _sync_theme(self) -> bool:
+        self._check_deeplink_file()
+        try:
+            dk = _read_dark_mode()
+            if dk != self._last_dark:
+                self._last_dark = dk
+                self.web.run_javascript(f'applyThemeFromHost({"true" if dk else "false"})', None, None, None)
+        except Exception:
+            pass
+        return self._theme_mon is None
+
+    def _push_osiris_js(self, payload: dict) -> bool:
+        try:
+            self.web.run_javascript(f"applyOsirisLayerData({json.dumps(payload, ensure_ascii=False)})", None, None, None)
+        except Exception:
+            pass
+        return False
+
+    def _on_osiris_msg(self, _ucm, js_result) -> None:
+        try:
+            req = json.loads(js_result.get_js_value().to_string())
+        except Exception:
+            return
+        layer = str(req.get("layer") or "")
+        lat, lon = float(req.get("lat") or 39.47), float(req.get("lon") or -0.37)
+
+        def _worker():
+            try:
+                import osiris_feeds
+                res = osiris_feeds.fetch_layer(layer, lat=lat, lon=lon)
+            except Exception as exc:
+                res = {"ok": False, "layer": layer, "error": str(exc)}
+            GLib.idle_add(self._push_osiris_js, res)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+    def _push_geosleuth_js(self, payload: dict) -> bool:
+        try:
+            self.web.run_javascript(f"applyGeoSleuthResult({json.dumps(payload, ensure_ascii=False)})", None, None, None)
+        except Exception:
+            pass
+        return False
+
+    def _on_geosleuth_msg(self, _ucm, _js_result) -> None:
+        dlg = Gtk.FileChooserDialog(
+            title="Geo-Sleuth · Seleccionar fotografía",
+            parent=self,
+            action=Gtk.FileChooserAction.OPEN,
+        )
+        dlg.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+        flt = Gtk.FileFilter()
+        flt.set_name("Imágenes (JPG, PNG, WebP, TIFF)")
+        for pat in ("*.jpg", "*.jpeg", "*.JPG", "*.JPEG", "*.png", "*.PNG", "*.webp", "*.tif", "*.tiff"):
+            flt.add_pattern(pat)
+        dlg.add_filter(flt)
+        resp = dlg.run()
+        fname = dlg.get_filename() if resp == Gtk.ResponseType.OK else None
+        dlg.destroy()
+        if not fname:
+            self._push_geosleuth_js({"found": False, "confidence": "none", "evidence": ["Selección cancelada."]})
+            return
+        self._push_geosleuth_js({"loading": True, "message": f"Analizando {Path(fname).name} con Visión IA + EXIF + OCR + OSM…"})
+
+        def _worker():
+            try:
+                import geo_sleuth_engine
+                res = geo_sleuth_engine.analyze_photo(fname, allow_network=True)
+            except Exception as exc:
+                res = {"found": False, "confidence": "none", "evidence": [f"Error analizando imagen: {exc}"]}
+            GLib.idle_add(self._push_geosleuth_js, res)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+
+def _parse_cli_deeplink(argv: list[str]) -> dict | None:
+    def _val(flag: str) -> str:
+        for i, a in enumerate(argv[1:], start=1):
+            if a == flag and i + 1 < len(argv):
+                return argv[i + 1].strip()
+            if a.startswith(flag + "="):
+                return a.split("=", 1)[1].strip()
+        return ""
+
+    if w := _val("--world"):
+        return {"action": "world", "world": w.lower()}
+    if tab := _val("--tab"):
+        return {"action": "tab", "tab": tab.lower()}
+    if sty := _val("--style"):
+        return {"action": "style", "style": sty.lower()}
+    if nb := _val("--nearby"):
+        return {
+            "action": "nearby",
+            "category": nb.lower(),
+            "query": _val("--query") or nb,
+            "near": _val("--near"),
+            "lat": _val("--lat"),
+            "lon": _val("--lon"),
+        }
+    if loc := _val("--locate"):
+        return {
+            "action": "locate",
+            "query": loc,
+            "sub": _val("--sub"),
+            "lat": _val("--lat"),
+            "lon": _val("--lon"),
+        }
+    if rt := _val("--route"):
+        return {
+            "action": "route",
+            "to": rt,
+            "from": _val("--from"),
+            "mode": _val("--mode") or "driving",
+            "silent_voice": "--silent-voice" in argv[1:],
+        }
+    if fl := _val("--flyover"):
+        return {"action": "flyover", "query": fl}
+    if sq := _val("--search"):
+        return {"action": "search", "query": sq}
+    return None
+
+
+def main() -> int:
+    cli_link = _parse_cli_deeplink(sys.argv)
+    if cli_link and cli_link.get("action") == "world":
+        res = launch_world_window(cli_link["world"])
+        if res.get("ok"):
+            return 0
+    if cli_link:
+        try:
+            CFG_DIR.mkdir(parents=True, exist_ok=True)
+            (CFG_DIR / "maps_deeplink.json").write_text(json.dumps(cli_link, ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+
+    ensure_single_instance()
+
+    GLib.set_prgname("mapas-mac")
+    GLib.set_application_name("LeoraMaps")
+    app = Gtk.Application(application_id="org.leoos.Maps", flags=Gio.ApplicationFlags.FLAGS_NONE)
+
+    def _on_activate(a):
+        wins = a.get_windows()
+        if wins:
+            wins[0].present()
+            return
+        LeoMapsWindow(a, initial_link=cli_link).present()
+
+    app.connect("activate", _on_activate)
+    return app.run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

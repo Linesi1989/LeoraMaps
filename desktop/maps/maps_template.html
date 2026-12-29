@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>LeoraMaps — LeoraOS 1 Flowers Gate</title>
+<link href="https://unpkg.com/maplibre-gl@5.1.0/dist/maplibre-gl.css" rel="stylesheet" onerror="this.onerror=null;this.href='https://cdn.jsdelivr.net/npm/maplibre-gl@5.1.0/dist/maplibre-gl.css'"/>
+<script src="https://unpkg.com/maplibre-gl@5.1.0/dist/maplibre-gl.js"></script>
+<script>
+if (typeof maplibregl === 'undefined') {
+  document.write('<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.1.0/dist/maplibre-gl.js"><\\/script>');
+}
+</script>
+<style>
+/*__MAPS_CSS__*/
+.sf { width:14px; height:14px; stroke:currentColor; fill:none; stroke-width:1.85; stroke-linecap:round; stroke-linejoin:round; flex-shrink:0; vertical-align:-2px; display:inline-block; }
+.sf-gap { margin-right:5px; }
+</style>
+</head>
+<body class="__BODY_CLASS__">
+<div id="map"></div>
+<div id="offlineBanner">
+  <div>
+    <h2 style="margin:0 0 8px">LeoraMaps · València (39.4699° N, 0.3763° O)</h2>
+    <p style="color:#94A3B8;max-width:440px;margin:0 auto">Conéctate a Internet para cargar el Globo 3D, satélite HD, rutas en vivo, capas OSIRIS y Mundos 3D.</p>
+  </div>
+</div>
+
+<button id="reopenSidebarBtn" onclick="toggleSidebar(false)">◧ LeoraMaps</button>
+
+<div id="sidebar">
+  <div class="title-row">
+    <h1>LeoraMaps</h1>
+    <div style="display:flex;gap:6px">
+      <button class="icon-btn" title="Vista Orbital Globo 3D" onclick="viewEarthGlobe()"><svg class="sf" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></button>
+      <button class="icon-btn" title="Localizar foto con Geo-Sleuth IA" onclick="pickGeoSleuthPhoto()"><svg class="sf" viewBox="0 0 24 24"><path d="M4 7h4l2-2h4l2 2h4v12H4V7z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+      <button class="icon-btn" title="Mi ubicación actual" onclick="locateMe()"><svg class="sf" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+      <button class="icon-btn" title="Ocultar barra lateral" onclick="toggleSidebar(true)"><svg class="sf" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg></button>
+    </div>
+  </div>
+
+  <div class="search-area">
+    <div class="search-wrap">
+      <input id="qInput" class="sbox" placeholder="Buscar en LeoraMaps…" oninput="onSearchType()" onkeydown="if(event.key==='Enter'){hideSuggest();searchPlace();}"/>
+      <button class="gbtn primary" onclick="hideSuggest();searchPlace()">Ir</button>
+      <button class="icon-btn" title="Planear ruta (Cómo llegar)" onclick="switchTab('routes')"><svg class="sf" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="15 9 13 13 9 15 11 11 15 9"/></svg></button>
+    </div>
+    <div id="suggestList"></div>
+  </div>
+
+  <div class="seg-tabs">
+    <button id="tabExplore" class="active" onclick="switchTab('explore')">Explorar</button>
+    <button id="tabRoutes" onclick="switchTab('routes')">Rutas</button>
+    <button id="tabOsiris" onclick="switchTab('osiris')">OSIRIS</button>
+    <button id="tabWorlds" onclick="switchTab('worlds')">Mundos</button>
+  </div>
+
+  <!-- TAB 1: EXPLORAR + FAVORITOS + GUÍAS -->
+  <div id="paneExplore" class="tab-pane active">
+    <div class="fav-add-bar">
+      <select id="favCatSelect" class="fav-cat-sel" title="Categoría del favorito">
+        <option value="star">Favorito</option>
+        <option value="home">Casa</option>
+        <option value="work">Trabajo</option>
+      </select>
+      <input id="favNameInput" class="sbox" placeholder="Guardar centro del mapa…" onkeydown="if(event.key==='Enter'){saveCurrentCenterAsFav();}"/>
+      <button class="icon-btn" title="Guardar ubicación actual en Favoritos" onclick="saveCurrentCenterAsFav()">＋</button>
+    </div>
+    <div id="favSec" style="display:none">
+      <div class="sec-lbl">Favoritos guardados</div>
+      <div id="favList" style="display:flex;flex-direction:column;gap:6px;margin-top:6px"></div>
+    </div>
+    <div class="sec-lbl">Explorar cerca de aquí</div>
+    <div class="cat-strip">
+      <button class="cat-chip" data-cat="restaurant" onclick="exploreNearbyCategory('restaurant')">Restaurantes</button>
+      <button class="cat-chip" data-cat="cafe" onclick="exploreNearbyCategory('cafe')">Cafés</button>
+      <button class="cat-chip" data-cat="monument" onclick="exploreNearbyCategory('monument')">Monumentos</button>
+      <button class="cat-chip" data-cat="park" onclick="exploreNearbyCategory('park')">Parques</button>
+      <button class="cat-chip" data-cat="hotel" onclick="exploreNearbyCategory('hotel')">Hoteles</button>
+    </div>
+    <div id="nearbyResults" style="display:none;flex-direction:column;gap:6px"></div>
+    <div class="sec-lbl">Guías de València y Mundo</div>
+    <div id="guides" style="display:flex;flex-direction:column;gap:6px"></div>
+  </div>
+
+  <!-- TAB 2: PLANIFICADOR DE RUTAS -->
+  <div id="paneRoutes" class="tab-pane">
+    <div class="route-box" style="position:relative">
+      <div class="route-modes">
+        <button id="rm_driving" class="rm-btn active" onclick="setRouteMode('driving')"><svg class="sf sf-gap" viewBox="0 0 24 24"><path d="M4 14l2-5h12l2 5v4h-2v-1H6v1H4v-4z"/><circle cx="7.5" cy="14.5" r="1"/><circle cx="16.5" cy="14.5" r="1"/></svg>Coche</button>
+        <button id="rm_foot" class="rm-btn" onclick="setRouteMode('foot')"><svg class="sf sf-gap" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.8"/><path d="M11 9l2.5 1.5L16 13M11.5 9.5L9 14l-2 6M12.5 13l3 2 1 5"/></svg>A pie</button>
+        <button id="rm_bike" class="rm-btn" onclick="setRouteMode('bike')"><svg class="sf sf-gap" viewBox="0 0 24 24"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h4l4 7M10 9l2 7"/></svg>Bici</button>
+        <button id="rm_transit" class="rm-btn" onclick="setRouteMode('transit')"><svg class="sf sf-gap" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="13" rx="2"/><path d="M5 11h14M8 20l1.5-3M16 20l-1.5-3"/></svg>Transp.</button>
+      </div>
+      <div class="route-row">
+        <span class="r-dot start">A</span>
+        <input id="rFrom" class="sbox" placeholder="Origen (o clic derecho en mapa)…" value="Puente de las Flores, Valencia" oninput="delete this.dataset.lon;onRouteInputType(this)" onkeydown="if(event.key==='Enter'){hideRouteSuggest();calcRoute();}"/>
+        <button class="icon-btn" title="Usar mi ubicación" onclick="useMyLocationAsOrigin()"><svg class="sf" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg></button>
+        <button class="icon-btn" title="Elegir origen en el mapa" onclick="startMapPick('from')"><svg class="sf" viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg></button>
+      </div>
+      <div id="routeStopsWrap" style="display:flex;flex-direction:column;gap:6px"></div>
+      <div class="route-row">
+        <span class="r-dot end">B</span>
+        <input id="rTo" class="sbox" placeholder="Destino…" value="Ciudad de las Artes y las Ciencias, Valencia" oninput="delete this.dataset.lon;onRouteInputType(this)" onkeydown="if(event.key==='Enter'){hideRouteSuggest();calcRoute();}"/>
+        <button class="icon-btn" title="Intercambiar origen y destino" onclick="swapRoute()">⇅</button>
+        <button class="icon-btn" title="Elegir destino en el mapa" onclick="startMapPick('to')"><svg class="sf" viewBox="0 0 24 24"><path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg></button>
+      </div>
+      <div id="routeSuggest"></div>
+      <div style="display:flex;gap:6px">
+        <button class="gbtn primary" style="flex:1" onclick="hideRouteSuggest();calcRoute()"><svg class="sf sf-gap" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="15 9 13 13 9 15 11 11 15 9"/></svg>Calcular Ruta</button>
+        <button class="gbtn" title="Añadir parada intermedia" onclick="addRouteStop()">+ Parada</button>
+        <button id="btnSimRoute" class="gbtn" title="Simular recorrido en 3D" onclick="toggleSimulateRoute()"><svg class="sf sf-gap" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>Simular</button>
+        <button class="gbtn" title="Limpiar ruta" onclick="clearRoute()">✕</button>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button id="btnVoiceToggle" class="gbtn primary" style="flex:1;font-size:11.5px;padding:6px 8px" title="Activar o silenciar indicaciones por voz en español" onclick="toggleVoiceGuidance()">Voz ES</button>
+        <button id="btnRouteOpts" class="gbtn" style="font-size:11.5px;padding:6px 9px" title="Planificar hora de salida/llegada y evitar peajes o autopistas" onclick="toggleRouteOptionsPanel()">Opciones</button>
+        <button class="gbtn" style="font-size:11.5px;padding:6px 9px" title="Leer indicaciones paso a paso en español" onclick="speakActiveRouteSteps()"><svg class="sf" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+        <button class="gbtn" style="font-size:11.5px;padding:6px 9px" title="Detener locución" onclick="stopVoiceEs()"><svg class="sf" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div id="routeOptsPanel" class="route-opts-panel" style="display:none">
+        <div style="display:flex;gap:6px;align-items:center">
+          <select id="optTimeKind" class="fav-cat-sel" style="flex:1" onchange="if(routeAlternatives.length)renderRouteDetails()">
+            <option value="now">Salir ahora</option>
+            <option value="depart">Hora de salida</option>
+            <option value="arrive">Hora de llegada</option>
+          </select>
+          <input id="optTimeVal" type="time" class="sbox" style="width:94px;padding:5px 7px" onchange="if(routeAlternatives.length)renderRouteDetails()"/>
+        </div>
+        <div class="opt-checks">
+          <label><input id="optNoTolls" type="checkbox" onchange="if(routeAlternatives.length)calcRoute()"/> Evitar peajes</label>
+          <label><input id="optNoHighways" type="checkbox" onchange="if(routeAlternatives.length)calcRoute()"/> Evitar autopistas</label>
+          <label><input id="optNoFerries" type="checkbox" onchange="if(routeAlternatives.length)calcRoute()"/> Evitar ferris</label>
+        </div>
+      </div>
+      <div id="planTripBanner" class="plan-trip-banner" style="display:none"></div>
+      <div style="font-size:10.5px;color:var(--muted)">Consejo: haz <b>clic derecho</b> en cualquier punto del mapa para fijar origen, destino o parada.</div>
+      <div id="routeInfo">Listo para planear tu ruta.</div>
+      <div id="routeAlts"></div>
+    </div>
+    <div id="routeSteps"></div>
+    <div id="routeRecent" style="display:flex;flex-direction:column;gap:6px"></div>
+  </div>
+
+  <!-- TAB 3: CAPAS EN VIVO OSIRIS -->
+  <div id="paneOsiris" class="tab-pane">
+    <div class="sec-lbl">Telemetría Global en Tiempo Real</div>
+    <div class="osiris-grid">
+      <button id="lyrFlights" class="layer-chip" title="Aviones comerciales y privados en vivo vía ADS-B" onclick="toggleLayer('flights')"><span>Vuelos ADS-B</span><span class="cnt" id="cntFlights">—</span></button>
+      <button id="lyrQuakes" class="layer-chip" title="Terremotos M2.5+ de las últimas 24h (USGS)" onclick="toggleLayer('quakes')"><span>Sismos 24h</span><span class="cnt" id="cntQuakes">—</span></button>
+      <button id="lyrRadar" class="layer-chip" title="Mapa de lluvia y tormentas en vivo (RainViewer)" onclick="toggleLayer('radar')"><span>Radar Lluvia</span><span class="cnt" id="cntRadar">OFF</span></button>
+      <button id="lyrEvents" class="layer-chip" title="Incendios, volcanes y tormentas activas NASA" onclick="toggleLayer('events')"><span>NASA EONET</span><span class="cnt" id="cntEvents">—</span></button>
+      <button id="lyrValTransit" class="layer-chip" style="grid-column:span 2" title="Red Metrovalencia L1-L10 y corredores EMT València" onclick="toggleValenciaTransitOverlay()"><span>Metrovalencia / EMT</span><span class="cnt" id="cntValTransit">OFF</span></button>
+    </div>
+    <div id="osirisStatus">• <b>Vuelos:</b> tráfico aéreo ADS-B · <b>Sismos:</b> terremotos 24h<br/>• <b>Radar:</b> lluvia en vivo · <b>NASA:</b> incendios, volcanes y tormentas.</div>
+    <button class="gbtn" onclick="globalOsirisView()"><svg class="sf sf-gap" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18"/></svg>Vista Global OSIRIS</button>
+    <div class="sec-lbl" style="margin-top:8px">Geo-Sleuth · Geolocalización de Fotos IA</div>
+    <button class="gbtn primary" onclick="pickGeoSleuthPhoto()"><svg class="sf sf-gap" viewBox="0 0 24 24"><path d="M4 7h4l2-2h4l2 2h4v12H4V7z"/><circle cx="12" cy="13" r="3.5"/></svg>Analizar y localizar foto…</button>
+    <div id="geoSleuthStatus" style="font-size:11.5px;color:var(--muted);line-height:1.45;background:var(--glass-card);border:1px solid var(--border);border-radius:12px;padding:9px 10px">Selecciona cualquier foto para extraer GPS EXIF, brújula, rótulos OCR y verificar coordenadas en OpenStreetMap.</div>
+  </div>
+
+  <!-- TAB 4: MUNDOS 3D -->
+  <div id="paneWorlds" class="tab-pane">
+    <div class="sec-lbl">Planeta Tierra 3D</div>
+    <div class="world-card" onclick="viewEarthGlobe()">
+      <div class="world-head">
+        <div class="world-title">Tierra · Globo 3D Real</div>
+        <span class="world-badge">Nativo</span>
+      </div>
+      <div class="world-desc">Proyección esférica real desde el espacio con satélite HD, edificios 3D y telemetría OSIRIS.</div>
+    </div>
+    <div class="sec-lbl" style="margin-top:4px">Atlas y Planetas Interactivos 3D</div>
+    <div class="world-card" onclick="openWorld('earth-modded')">
+      <div class="world-head">
+        <div class="world-title">Earth 3D Explorer (Spawn)</div>
+        <span class="world-badge" style="background:rgba(14,165,233,0.22);color:#38BDF8">Mundo Abierto</span>
+      </div>
+      <div class="world-desc">Camina, conduce vehículos o vuela por calles reales de todo el planeta con GPS y velocidad en vivo.</div>
+      <div class="world-credit">Spawn Earth (Modded) · spawn.co/@spawn/earth-modded</div>
+    </div>
+    <div class="world-card" onclick="openWorld('grandline')">
+      <div class="world-head">
+        <div class="world-title">Grand Line 3D</div>
+        <span class="world-badge onepiece">One Piece</span>
+      </div>
+      <div class="world-desc">Globo 3D y Atlas de One Piece con 95 islas canónicas, modelos 3D, ruta de los Sombrero de Paja y filtro anti-spoilers por capítulo.</div>
+      <div class="world-credit">Por u/juanfeis · ventana 3D acelerada por GPU</div>
+    </div>
+    <div class="world-card" onclick="openWorld('moon')">
+      <div class="world-head">
+        <div class="world-title">Luna 3D</div>
+        <span class="world-badge">NASA Trek</span>
+      </div>
+      <div class="world-desc">Globo lunar oficial de la NASA con cráteres, altimetría láser y sitios de alunizaje Apolo.</div>
+      <div class="world-credit">NASA Solar System Treks · trek.nasa.gov/moon</div>
+    </div>
+    <div class="world-card" onclick="openWorld('mars')">
+      <div class="world-head">
+        <div class="world-title">Marte 3D</div>
+        <span class="world-badge">NASA Trek</span>
+      </div>
+      <div class="world-desc">Planeta rojo en 3D con Monte Olimpo, Valles Marineris y ubicaciones de rovers.</div>
+      <div class="world-credit">NASA Solar System Treks · trek.nasa.gov/mars</div>
+    </div>
+  </div>
+</div>
+
+<div id="topControls">
+  <div class="pill-bar">
+    <button id="mExplore" class="active" onclick="setStyleMode('explore')">Explorar</button>
+    <button id="mSat" onclick="setStyleMode('satellite')">Satélite</button>
+    <button id="mDark" onclick="setStyleMode('dark')">Oscuro</button>
+    <button id="mTactical" onclick="setStyleMode('tactical')">Táctico</button>
+    <button id="mLight" onclick="setStyleMode('light')">Claro</button>
+    <button id="btnValTransitPill" title="Mostrar red Metrovalencia y estaciones" onclick="toggleValenciaTransitOverlay()"><svg class="sf sf-gap" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="13" rx="2"/><path d="M5 11h14M8 20l1.5-3M16 20l-1.5-3"/></svg>Metro VLC</button>
+    <button id="btnFlyoverPill" title="Vuelo aéreo orbital Flyover 3D (Satélite HD)" onclick="toggleFlyoverHere()"><svg class="sf sf-gap" viewBox="0 0 24 24"><path d="M12 2l3 8 7 2-7 2-3 8-3-8-7-2 7-2 3-8z"/></svg>Flyover 3D</button>
+    <button id="btnCarModePill" title="Modo Coche / CarPlay (Mapa 3D + Música + Voz)" onclick="toggleCarMode()"><svg class="sf sf-gap" viewBox="0 0 24 24"><path d="M4 14l2-5h12l2 5v4h-2v-1H6v1H4v-4z"/><circle cx="7.5" cy="14.5" r="1"/><circle cx="16.5" cy="14.5" r="1"/></svg>Coche</button>
+    <button class="world-pill" title="Explorar la Tierra en 3D con vehículos (Spawn)" onclick="openWorld('earth-modded')"><svg class="sf sf-gap" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18"/></svg>Earth 3D</button>
+    <button class="world-pill" title="Abrir Grand Line 3D (One Piece)" onclick="openWorld('grandline')"><svg class="sf sf-gap" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="15 9 13 13 9 15 11 11 15 9"/></svg>Grand Line 3D</button>
+  </div>
+</div>
+
+<div id="worldToast"></div>
+
+<div id="carModeDock">
+  <div class="car-nav">
+    <span class="car-badge">MODO COCHE</span>
+    <div id="carNextStep" class="car-step">Modo Coche activo</div>
+  </div>
+  <div class="car-media">
+    <span id="carMusicTitle" class="car-track">Leora Música</span>
+    <div class="car-btns">
+      <button class="car-btn" title="Anterior" onclick="carMediaCmd('previous')"><svg class="sf" viewBox="0 0 24 24"><line x1="6" y1="5" x2="6" y2="19"/><polygon points="19 5 9 12 19 19 19 5" fill="currentColor" stroke="none"/></svg></button>
+      <button class="car-btn primary" title="Play / Pausa" onclick="carMediaCmd('play_pause')"><svg class="sf" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg></button>
+      <button class="car-btn" title="Siguiente" onclick="carMediaCmd('next')"><svg class="sf" viewBox="0 0 24 24"><polygon points="5 5 15 12 5 19 5 5" fill="currentColor" stroke="none"/><line x1="18" y1="5" x2="18" y2="19"/></svg></button>
+      <button class="car-btn" title="Leer indicaciones" onclick="speakActiveRouteSteps()"><svg class="sf" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
+      <button class="car-btn exit" title="Salir de Modo Coche" onclick="toggleCarMode(false)">✕</button>
+    </div>
+  </div>
+</div>
+
+<div id="hudBar">
+  <span>LAT <b id="hudLat">39.4712</b></span>
+  <span>LON <b id="hudLon">-0.3658</b></span>
+  <span>RUMBO <b id="hudBearing">0° N</b></span>
+  <span>ALT <b id="hudAlt">1.8 km</b></span>
+  <span>ZOOM <b id="hudZoom">15.6</b></span>
+  <span>INCL <b id="hudPitch">52°</b></span>
+  <span>VISTA <b id="hudProj">PLANO</b></span>
+</div>
+
+<div id="floating3d">
+  <button id="btnGlobe" class="fab" title="Alternar Globo 3D / Mapa Plano" onclick="toggleGlobe()"><svg class="sf" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18"/></svg></button>
+  <button id="btn3d" class="fab on" title="Alternar inclinación 3D" onclick="toggle3D()">3D</button>
+  <button id="btnFlyoverFab" class="fab" title="Flyover 3D orbital aquí" onclick="toggleFlyoverHere()"><svg class="sf" viewBox="0 0 24 24"><path d="M12 2l3 8 7 2-7 2-3 8-3-8-7-2 7-2 3-8z"/></svg></button>
+  <button class="fab" title="Mi ubicación" onclick="locateMe()"><svg class="sf" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg></button>
+  <button class="fab" title="Acercar" onclick="map && map.zoomIn()">+</button>
+  <button class="fab" title="Alejar" onclick="map && map.zoomOut()">−</button>
+  <button class="fab" title="Restablecer Norte" onclick="map && map.easeTo({bearing:0})"><svg class="sf" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="15 9 13 13 9 15 11 11 15 9"/></svg></button>
+</div>
+
+<script>
+/*__MAPS_JS__*/
+</script>
+</body>
+</html>

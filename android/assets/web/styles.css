@@ -1,0 +1,298 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body, #map {
+  width: 100%;
+  height: 100%;
+  background: #0d1320;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+  overflow: hidden;
+  color: #f8fafc;
+}
+
+.leaflet-container {
+  background: #0d1320 !important;
+  font-family: inherit !important;
+}
+
+.leaflet-control-attribution {
+  font-size: 9px !important;
+  background: rgba(12, 17, 29, 0.52) !important;
+  color: rgba(226, 232, 240, 0.72) !important;
+  border-top-left-radius: 8px;
+  padding: 1px 6px !important;
+}
+
+.leaflet-control-attribution a {
+  color: rgba(226, 232, 240, 0.85) !important;
+  text-decoration: none;
+}
+
+.glass {
+  background: rgba(20, 26, 38, 0.76);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.sf-ic { width: 18px; height: 18px; flex-shrink: 0; }
+.sf-ic-sm { width: 15px; height: 15px; flex-shrink: 0; }
+.sf-ic-xs { width: 14px; height: 14px; flex-shrink: 0; }
+.muted { color: rgba(226, 232, 240, 0.65); }
+.hidden { display: none !important; }
+
+/* Top search bar & chips */
+.top-wrap {
+  position: fixed;
+  top: max(36px, calc(env(safe-area-inset-top) + 10px));
+  left: 12px;
+  right: 12px;
+  z-index: 800;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.search-capsule {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding: 6px 8px 6px 14px;
+  min-height: 48px;
+}
+
+.search-capsule input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 500;
+  outline: none;
+}
+
+.search-capsule input::placeholder {
+  color: rgba(203, 213, 225, 0.68);
+}
+
+.cap-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.cap-btn.pri {
+  background: #0a84ff;
+  border-color: rgba(96, 165, 250, 0.6);
+  color: #ffffff;
+  padding: 0 14px;
+}
+
+.suggest {
+  border-radius: 20px;
+  overflow: hidden;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.sg-it {
+  padding: 11px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 14px;
+  font-weight: 500;
+  color: #f8fafc;
+}
+
+.sg-it:last-child { border-bottom: none; }
+.sg-it small { display: block; margin-top: 2px; font-size: 11.5px; color: rgba(203, 213, 225, 0.7); }
+
+.chips {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+.chips::-webkit-scrollbar { display: none; }
+
+.chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 7px 13px;
+  color: #f1f5f9;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* Signature Apple Maps right stacked capsule */
+.map-controls {
+  position: fixed;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-48%);
+  z-index: 780;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ctrl-btn {
+  width: 44px;
+  height: 44px;
+  background: transparent;
+  border: none;
+  color: #f8fafc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ctrl-btn.on { color: #38bdf8; }
+.ctrl-sep { height: 1px; background: rgba(255, 255, 255, 0.14); margin: 0 8px; }
+
+/* Bottom Apple Maps Sheet */
+.sheet {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: max(12px, calc(env(safe-area-inset-bottom) + 8px));
+  z-index: 820;
+  border-radius: 26px;
+  padding: 8px 14px 14px;
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+.sheet.compact #r-out,
+.sheet.compact #route-inputs {
+  display: none;
+}
+
+.sheet-handle-row {
+  display: flex;
+  justify-content: center;
+  padding: 2px 0 10px;
+}
+
+.sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.modes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  padding: 3px;
+  border-radius: 14px;
+  margin-bottom: 10px;
+}
+
+.mbtn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 11px;
+  border: none;
+  background: transparent;
+  color: rgba(226, 232, 240, 0.78);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.mbtn.on {
+  background: #0a84ff;
+  color: #ffffff;
+  box-shadow: 0 2px 10px rgba(10, 132, 255, 0.45);
+}
+
+.r-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.r-inputs input {
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: #ffffff;
+  font-size: 13.5px;
+  outline: none;
+}
+
+.calc-btn {
+  background: #0a84ff;
+  border: none;
+  border-radius: 12px;
+  padding: 11px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.r-sum { font-size: 13px; line-height: 1.45; color: #e2e8f0; }
+.r-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.r-big { font-size: 18px; font-weight: 700; color: #ffffff; letter-spacing: -0.2px; }
+.badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+}
+.r-sub { font-size: 12.5px; color: rgba(203, 213, 225, 0.85); }
+.step {
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12.5px;
+  color: #dbeafe;
+}
+.step:last-child { border-bottom: none; }
+
+.user-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #0a84ff;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 8px rgba(10, 132, 255, 0.25), 0 3px 10px rgba(0, 0, 0, 0.4);
+}
+
+.dest-pin {
+  width: 28px;
+  height: 28px;
+  border-radius: 50% 50% 50% 4px;
+  transform: rotate(-45deg);
+  background: linear-gradient(135deg, #ff3b30, #ff6961);
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 6px 16px rgba(255, 59, 48, 0.45);
+}

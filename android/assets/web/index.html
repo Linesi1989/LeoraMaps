@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+  <title>LeoraMaps</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="./styles.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Apple Maps iOS 26 Floating Top Search & Quick Categories -->
+  <header class="top-wrap">
+    <div class="search-capsule glass">
+      <svg class="sf-ic muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path>
+      </svg>
+      <input id="q" type="search" autocomplete="off" placeholder="Buscar en LeoraMaps" />
+      <button class="cap-btn hidden" id="btn-clear" type="button" aria-label="Borrar">
+        <svg class="sf-ic-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <path d="M18 6 6 18M6 6l12 12"></path>
+        </svg>
+      </button>
+      <button class="cap-btn pri" id="btn-go" type="button" aria-label="Buscar">Ir</button>
+      <button class="cap-btn" id="btn-route-toggle" type="button" aria-label="Rutas">
+        <svg class="sf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 18l-6 3V6l6-3 6 3 6-3v15l-6 3-6-3z"></path><path d="M9 3v15M15 6v15"></path>
+        </svg>
+      </button>
+    </div>
+
+    <div id="suggest" class="suggest glass hidden"></div>
+
+    <nav class="chips" aria-label="Categorías cercanas">
+      <button class="chip glass" data-q="Metro" type="button">
+        <svg class="sf-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="15" rx="3"></rect><path d="M5 11h14M9 18l-2 3M15 18l2 3"></path></svg>
+        Metro
+      </button>
+      <button class="chip glass" data-q="Restaurante" type="button">
+        <svg class="sf-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 3v7a3 3 0 0 0 6 0V3M10 10v11M17 3v18M17 3c2 1 3 3 3 6h-3"></path></svg>
+        Restaurantes
+      </button>
+      <button class="chip glass" data-q="Farmacia" type="button">
+        <svg class="sf-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="4"></rect><path d="M12 8v8M8 12h8"></path></svg>
+        Farmacias
+      </button>
+      <button class="chip glass" data-q="Gasolinera" type="button">
+        <svg class="sf-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v15M4 20h11M15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V9l-2.5-2.5"></path></svg>
+        Gasolineras
+      </button>
+      <button class="chip glass" data-q="Hospital" type="button">
+        <svg class="sf-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 6v12M6 12h12"></path><circle cx="12" cy="12" r="9"></circle></svg>
+        Hospitales
+      </button>
+      <button class="chip glass" id="chip-save-fav" type="button">
+        <svg class="sf-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9Z"></path></svg>
+        Guardar
+      </button>
+    </nav>
+  </header>
+
+  <!-- Apple Maps Signature Stacked Right Glass Pill -->
+  <aside class="map-controls glass" aria-label="Controles del mapa">
+    <button class="ctrl-btn" id="btn-layer" type="button" title="Estilo de mapa">
+      <svg class="sf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="12 3 21 8 12 13 3 8 12 3"></polygon>
+        <polyline points="3 12.5 12 17.5 21 12.5"></polyline>
+        <polyline points="3 17 12 22 21 17"></polyline>
+      </svg>
+    </button>
+    <div class="ctrl-sep"></div>
+    <button class="ctrl-btn" id="btn-gps" type="button" title="Mi ubicación">
+      <svg class="sf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+      </svg>
+    </button>
+    <div class="ctrl-sep"></div>
+    <button class="ctrl-btn on" id="btn-voice" type="button" title="Guía por voz">
+      <svg id="ic-voice-on" class="sf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"></path>
+      </svg>
+      <svg id="ic-voice-off" class="sf-ic hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+        <line x1="22" y1="9" x2="16" y2="15"></line><line x1="16" y1="9" x2="22" y2="15"></line>
+      </svg>
+    </button>
+  </aside>
+
+  <!-- Apple Maps Bottom Liquid Glass Drawer -->
+  <section id="sheet" class="sheet glass">
+    <div class="sheet-handle-row" id="sheet-toggle">
+      <span class="sheet-handle"></span>
+    </div>
+
+    <div class="modes" role="tablist">
+      <button class="mbtn on" data-m="driving" type="button">
+        <svg class="sf-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17h14M6 17v2M18 17v2M5 17l1.5-6A2 2 0 0 1 8.4 9.5h7.2a2 2 0 0 1 1.9 1.5L19 17"></path><circle cx="7.5" cy="14" r="1"></circle><circle cx="16.5" cy="14" r="1"></circle></svg>
+        Coche
+      </button>
+      <button class="mbtn" data-m="transit" type="button">
+        <svg class="sf-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="15" rx="3"></rect><path d="M5 11h14M9 18l-2 3M15 18l2 3"></path></svg>
+        Transporte
+      </button>
+      <button class="mbtn" data-m="walking" type="button">
+        <svg class="sf-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="13" cy="4.5" r="1.8"></circle><path d="M13 8.5 10.5 13l3 2.5V21M10.5 13 8 21M10 10.5l-3 1.5M14 10l3 2"></path></svg>
+        A pie
+      </button>
+      <button class="mbtn" data-m="cycling" type="button">
+        <svg class="sf-ic-xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6.5" cy="16.5" r="3.5"></circle><circle cx="17.5" cy="16.5" r="3.5"></circle><path d="M6.5 16.5 11 10h4l2.5 6.5M11 10l-2-3h3"></path></svg>
+        Bici
+      </button>
+    </div>
+
+    <div id="route-inputs" class="r-inputs hidden">
+      <input id="orig-in" placeholder="Origen (vacío = Mi ubicación)" />
+      <input id="dest-in" placeholder="Destino (ciudad, calle o lugar)" />
+      <button class="calc-btn" id="btn-calc" type="button">Calcular ruta</button>
+    </div>
+
+    <div id="r-out" class="r-sum">
+      <div class="r-head">
+        <span class="r-big">LeoraMaps</span>
+        <span id="layer-badge" class="badge">Explorar</span>
+      </div>
+      <div class="r-sub">Explora cualquier lugar o pulsa el icono de rutas para navegar con guía por voz.</div>
+    </div>
+  </section>
+
+  <script src="./app.js"></script>
+</body>
+</html>
