@@ -85,11 +85,43 @@
     else meMarker = L.marker([myPos.lat, myPos.lon], { icon, zIndexOffset: 600 }).addTo(map);
   }
 
-  window.__onGpsFix = (lat, lon) => {
+  window.__onGpsFix = (lat, lon, speedKmh, bearing) => {
     const first = !myPos.real;
-    myPos = { lat, lon, real: true };
+    myPos = { lat, lon, real: true, speed: speedKmh || 0, bearing: bearing || 0 };
     updateMeMarker();
     if (first) map.setView([lat, lon], 15);
+    if (window.LeoraLiveNav && window.LeoraLiveNav.isActive()) {
+      window.LeoraLiveNav.onGpsUpdate(lat, lon, speedKmh || 0);
+    }
+  };
+
+  window.__onPcSyncStatus = (pcIp) => {
+    const chip = $("chip-pc-sync");
+    if (chip && pcIp) chip.textContent = `PC ${pcIp}`;
+  };
+
+  window.__onDesktopRoute = async (routeObj) => {
+    if (!routeObj || !routeObj.destination) return;
+    const dest = routeObj.destination;
+    const orig = (routeObj.origin && routeObj.origin.lat) ? routeObj.origin : myPos;
+    if (routeObj.mode) {
+      mode = routeObj.mode;
+      document.querySelectorAll(".mbtn").forEach((x) => x.classList.toggle("on", x.dataset.m === mode));
+    }
+    const label = dest.label || "Destino desde LeoraOS";
+    $("dest-in").value = label;
+    $("q").value = label;
+    await computeRoute(myPos.real ? myPos : orig, { lat: dest.lat, lon: dest.lon }, label);
+    const banner = $("pc-handoff");
+    if (banner) {
+      $("pc-handoff-txt").textContent = `📱 Ruta desde LeoraOS: ${label}`;
+      banner.classList.remove("hidden");
+      $("pc-handoff-go").onclick = () => {
+        banner.classList.add("hidden");
+        if (window.LeoraLiveNav) window.LeoraLiveNav.start(false);
+      };
+    }
+    speak(`Ruta recibida desde LeoraOS hacia ${label}. Pulsa iniciar para la guía en vivo.`);
   };
 
   if (native) {
@@ -179,9 +211,20 @@
         }
       }
 
-      const steps = ((rt.legs && rt.legs[0] && rt.legs[0].steps) || []).slice(0, 5);
-      const stepsHtml = steps.map((st, i) => `<div class="step">${i + 1}. ${st.name || "Continúa recto"} · ${Math.round(st.distance)} m</div>`).join("");
-      $("r-out").innerHTML = `<div class="r-head"><span class="r-big">${mins} min · ${km} km</span><span class="badge">${destLabel}</span></div>${extraHtml}${stepsHtml}`;
+      if (window.LeoraLiveNav) {
+        window.LeoraLiveNav.setActiveRoute(rt, destPt, destLabel);
+      }
+      const steps = ((rt.legs && rt.legs[0] && rt.legs[0].steps) || []).slice(0, 8);
+      const stepsHtml = steps.map((st, i) => {
+        const mv = window.LeoraLiveNav ? window.LeoraLiveNav.maneuverEs(st) : { ic: "⬆", txt: st.name || "Continúa recto" };
+        return `<div class="step">${mv.ic} ${i + 1}. ${mv.txt} · ${Math.round(st.distance)} m</div>`;
+      }).join("");
+      const navBtns = `<div class="nav-start-row"><button id="btn-start-live-nav" class="nav-go-btn" type="button">▶ Iniciar guía en vivo</button><button id="btn-start-sim-nav" class="nav-sim-btn" type="button">Simular</button></div>`;
+      $("r-out").innerHTML = `<div class="r-head"><span class="r-big">${mins} min · ${km} km</span><span class="badge">${destLabel}</span></div>${navBtns}${extraHtml}${stepsHtml}`;
+      const bNav = $("btn-start-live-nav");
+      if (bNav) bNav.onclick = () => window.LeoraLiveNav && window.LeoraLiveNav.start(false);
+      const bSim = $("btn-start-sim-nav");
+      if (bSim) bSim.onclick = () => window.LeoraLiveNav && window.LeoraLiveNav.start(true);
       speak(spoken);
     } catch (_) {
       const straight = haversineKm(origPt, destPt).toFixed(1);
@@ -291,6 +334,26 @@
     $("ic-voice-off").classList.toggle("hidden", voiceOn);
     if (!voiceOn && native) native.stopSpeak();
   };
+
+  const chipPc = $("chip-pc-sync");
+  if (chipPc) {
+    chipPc.onclick = () => {
+      if (native) native.syncDesktopNow();
+      const ip = native ? native.getPcIp() : "";
+      $("r-out").innerHTML = `<div class="r-head"><span class="r-big">Sincronización LeoraOS</span><span class="badge">${ip || "Buscando…"}</span></div><div class="r-sub">Envía cualquier ruta desde LeoraMaps en tu PC («📱 Al móvil») y aparecerá aquí al instante.</div>`;
+    };
+  }
+
+  if (window.LeoraLiveNav) {
+    window.LeoraLiveNav.bind({
+      map,
+      native,
+      speak,
+      getPos: () => myPos,
+      setSimPos: (lat, lon) => { myPos.lat = lat; myPos.lon = lon; updateMeMarker(); },
+      recalcFrom: (o, d, lbl) => computeRoute(o, d, lbl),
+    });
+  }
 
   updateMeMarker();
 })();

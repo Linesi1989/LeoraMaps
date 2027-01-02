@@ -114,6 +114,7 @@ if (typeof maplibregl === 'undefined') {
       </div>
       <div style="display:flex;gap:6px">
         <button id="btnVoiceToggle" class="gbtn primary" style="flex:1;font-size:11.5px;padding:6px 8px" title="Activar o silenciar indicaciones por voz en español" onclick="toggleVoiceGuidance()">Voz ES</button>
+        <button id="btnSendMobile" class="gbtn" style="font-size:11.5px;padding:6px 9px" title="Enviar ruta e indicaciones en vivo a LeoraMaps en tu móvil por Wi-Fi" onclick="sendActiveRouteToMobile()">📱 Al móvil</button>
         <button id="btnRouteOpts" class="gbtn" style="font-size:11.5px;padding:6px 9px" title="Planificar hora de salida/llegada y evitar peajes o autopistas" onclick="toggleRouteOptionsPanel()">Opciones</button>
         <button class="gbtn" style="font-size:11.5px;padding:6px 9px" title="Leer indicaciones paso a paso en español" onclick="speakActiveRouteSteps()"><svg class="sf" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg></button>
         <button class="gbtn" style="font-size:11.5px;padding:6px 9px" title="Detener locución" onclick="stopVoiceEs()"><svg class="sf" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></svg></button>

@@ -464,4 +464,46 @@ async function calcRoute(profile) {
   }
 }
 
+async function sendActiveRouteToMobile() {
+  const info = document.getElementById('routeInfo');
+  const rt = routeAlternatives[selectedRouteIdx];
+  if (!rt || !routeWaypoints || routeWaypoints.length < 2) {
+    if (info) info.textContent = 'Calcula una ruta primero para enviarla al móvil.';
+    return;
+  }
+  const orig = routeWaypoints[0];
+  const dest = routeWaypoints[routeWaypoints.length - 1];
+  const steps = ((rt.legs || []).flatMap(l => l.steps || [])).slice(0, 40).map(st => {
+    const m = spanishManeuver(st);
+    const loc = (st.maneuver && st.maneuver.location) || [0, 0];
+    return {
+      icon: m.ic,
+      text: m.txt.replace(/<[^>]+>/g, ''),
+      distance: Math.round(st.distance || 0),
+      lat: loc[1],
+      lon: loc[0],
+      name: st.name || '',
+    };
+  });
+  const modeMap = { driving: 'driving', foot: 'walking', bike: 'cycling', transit: 'transit' };
+  const payload = {
+    action: 'send_route_mobile',
+    origin: { lat: orig.lat, lon: orig.lon, label: orig.label || 'Origen' },
+    destination: { lat: dest.lat, lon: dest.lon, label: dest.label || 'Destino' },
+    mode: modeMap[routeMode] || 'driving',
+    distance_m: rt.distance || 0,
+    duration_s: rt.duration || 0,
+    steps,
+  };
+  try {
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.services) {
+      window.webkit.messageHandlers.services.postMessage(JSON.stringify(payload));
+      if (info) info.textContent = `📱 Ruta hacia «${dest.label}» enviada a LeoraMaps móvil (Wi-Fi LAN :8766).`;
+      if (typeof speakEs === 'function') speakEs(`Ruta hacia ${dest.label} enviada a tu móvil.`);
+    }
+  } catch (e) {
+    if (info) info.textContent = 'No se pudo enviar la ruta al móvil.';
+  }
+}
+
 setTimeout(renderRouteHistory, 60);

@@ -278,6 +278,52 @@ def plan_valencia_transit(from_lat: float, from_lon: float, to_lat: float, to_lo
     return {"ok": True, "in_valencia": True, "options": options[:4]}
 
 
+def publish_route_to_mobile(req: dict) -> dict:
+    """Publish active Desktop LeoraMaps route to LAN handoff file for instant mobile live navigation."""
+    import time as _t
+    import urllib.parse as _up
+    handoff_path = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "leoos/maps_mobile_handoff.json"
+    try:
+        from ui_v6.cast_native import get_lan_ip
+        lan_ip = get_lan_ip()
+    except Exception:
+        lan_ip = "127.0.0.1"
+    orig = req.get("origin") or {}
+    dest = req.get("destination") or {}
+    mode = str(req.get("mode") or "driving")
+    dest_label = str(dest.get("label") or req.get("dest_label") or "Destino")[:120]
+    orig_label = str(orig.get("label") or req.get("orig_label") or "Origen")[:120]
+    payload = {
+        "ok": True,
+        "ts": int(_t.time() * 1000),
+        "origin": {"lat": float(orig.get("lat") or 0), "lon": float(orig.get("lon") or 0), "label": orig_label},
+        "destination": {"lat": float(dest.get("lat") or 0), "lon": float(dest.get("lon") or 0), "label": dest_label},
+        "mode": mode,
+        "distance_m": float(req.get("distance_m") or 0),
+        "duration_s": float(req.get("duration_s") or 0),
+        "steps": (req.get("steps") or [])[:40],
+        "lan_ip": lan_ip,
+        "port": 8766,
+    }
+    qs = _up.urlencode({
+        "olat": f"{payload['origin']['lat']:.6f}",
+        "olon": f"{payload['origin']['lon']:.6f}",
+        "dlat": f"{payload['destination']['lat']:.6f}",
+        "dlon": f"{payload['destination']['lon']:.6f}",
+        "dest": dest_label,
+        "mode": mode,
+    })
+    payload["deep_link"] = f"leoramaps://route?{qs}"
+    try:
+        handoff_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = handoff_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(handoff_path)
+        return {"action": "send_route_mobile", "ok": True, "lan_ip": lan_ip, "port": 8766, "deep_link": payload["deep_link"], "dest": dest_label}
+    except Exception as exc:
+        return {"action": "send_route_mobile", "ok": False, "error": str(exc)}
+
+
 def handle_maps_service_request(req: dict) -> dict:
     """Dispatch a LeoraMaps native bridge request (voice, favorites, València transit)."""
     action = str(req.get("action") or "").strip()
@@ -310,6 +356,8 @@ def handle_maps_service_request(req: dict) -> dict:
             return {"action": "media_now", "ok": True, "track": tr}
         except Exception:
             return {"action": "media_now", "ok": False, "track": {"title": "Leora Música", "artist": ""}}
+    if action == "send_route_mobile":
+        return publish_route_to_mobile(req)
     if action == "media_cmd":
         try:
             from ui_v6.leodeck_media import send_media_command
